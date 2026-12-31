@@ -151,20 +151,3 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .seg{display:flex;background:var(--card);border-radius:12px;padding:3px;box-shadow:inset 0 0 0 1px var(--line)}
 .seg button{flex:1;padding:9px;border-radius:9px;font-weight:600;color:var(--muted)}
 .seg button.on{background:var(--glass);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.1)}
-/* ===== WhatsApp di Chatter ===== */
-.wa-entry{display:flex;gap:13px;align-items:center;margin:0 16px 12px;padding:13px 16px;border-radius:20px;background:var(--glass);backdrop-filter:blur(12px) saturate(180%);-webkit-backdrop-filter:blur(12px) saturate(180%);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 24px rgba(0,0,0,.08);text-align:left;width:calc(100% - 32px);transition:transform .2s var(--spring)}
-.wa-entry:active{transform:scale(.98)}
-.wa-entry-ic{width:46px;height:46px;border-radius:50%;background:#25d366;display:grid;place-items:center;font-size:23px;flex:0 0 auto}
-.wa-entry .row-name,.wa-entry .row-sub{display:block}
-.wa-entry-arrow{color:var(--muted);font-size:24px}
-.wa-permit{margin:26px 20px;padding:28px 22px;border-radius:26px;background:var(--glass);backdrop-filter:blur(12px) saturate(180%);-webkit-backdrop-filter:blur(12px) saturate(180%);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 12px 32px rgba(0,0,0,.1);text-align:center}
-.wa-permit-ic{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;background:#25d366;display:grid;place-items:center;font-size:36px}
-.wa-permit h2{margin:0 0 10px;font-size:22px}
-.wa-permit p{color:var(--muted);line-height:1.55;font-size:14.5px}
-.wa-permit .btn{margin-top:16px}
-.wa-noreply{margin:8px 16px calc(14px + var(--sab));padding:14px 16px;border-radius:18px;background:var(--card);color:var(--muted);font-size:14px;line-height:1.5;text-align:center;box-shadow:inset 0 0 0 1px var(--line)}
-.wa-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:0 3px}
-.wa-cell{position:relative;aspect-ratio:1;background:var(--card);border-radius:6px;overflow:hidden;display:grid;place-items:center;padding:0}
-.wa-cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.wa-cell-ph{font-size:26px;opacity:.5}
-.wa-cell-badge{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;z-index:1}

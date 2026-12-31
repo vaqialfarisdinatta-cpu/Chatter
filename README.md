@@ -35,23 +35,6 @@ saling menambah kontak lewat username dan berkirim pesan secara realtime.
 Login nomor HP belum diaktifkan karena kode SMS berbayar per pesan; tombolnya
 sudah tersedia di layar masuk untuk tahap berikutnya.
 
-## WhatsApp di Chatter (jembatan notifikasi)
-
-Menu **WhatsApp** di tab Chat (atau Pengaturan) membalas pesan WhatsApp asli
-dari tampilan Chatter, tanpa barcode: Chatter membaca notifikasi WhatsApp
-yang masuk di HP (izin akses notifikasi) dan membalas lewat aksi balas cepat
-notifikasinya, jadi terkirim dari nomor WhatsApp aslimu. Batasnya: hanya pesan
-yang muncul sebagai notifikasi (bukan riwayat lama), thumbnail foto dari
-pratinjau notifikasi bila ada, tidak bisa memulai chat baru, dan membalas perlu
-notifikasi WhatsApp terbaru yang punya aksi balas. Isi notifikasi hanya
-disimpan lokal di HP, tidak dikirim ke server mana pun.
-
-Tab **Media** di bagian WhatsApp menampilkan foto & video WhatsApp terbaru yang
-tersimpan di HP (dibaca dari MediaStore dengan izin foto/video pengguna; tanpa
-izin itu pesan teks tetap berfungsi). Media yang belum terunduh di WhatsApp
-atau disembunyikan dari galeri mungkin tidak muncul. Database chat WhatsApp
-tidak diakses dan media tidak dikirim ke server.
-
 ## Pengembangan lokal
 
 ```bash
@@ -69,6 +52,5 @@ cd android && ./gradlew assembleDebug
 
 - `src/main.js` — seluruh aplikasi (login, chat, kontak, profil, keyboard, tema)
 - `src/style.css` — tampilan liquid glass, responsif mengikuti layar + safe-area
-- `native/` — kode Android jembatan notifikasi WhatsApp (disuntikkan `scripts/patch-android.py`)
 - `supabase/schema.sql` — skema database, RLS, realtime, storage
 - `.github/workflows/build-apk.yml` — build APK + terbit ke release `apk-latest`
