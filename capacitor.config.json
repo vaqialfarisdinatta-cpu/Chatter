@@ -1,0 +1,8 @@
+{
+  "appId": "com.chatter.app",
+  "appName": "Chatter",
+  "webDir": "dist",
+  "backgroundColor": "#0a84ff",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https" }
+}
