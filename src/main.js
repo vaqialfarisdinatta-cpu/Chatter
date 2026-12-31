@@ -1,6 +1,8 @@
 import './style.css';
 import { createClient } from '@supabase/supabase-js';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+const WaBridge = registerPlugin('WaBridge');
 import { App as CapApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 
@@ -26,7 +28,8 @@ const S = {
   theme: store.get('theme','system'), accent: store.get('accent','#0a84ff'),
   kbSize: store.get('kbSize',100), nicknames: store.get('nicknames',{}),
   channel: null, presence: null, sheet: null, kb: null, call: null,
-  filter: 'semua', search: ''
+  filter: 'semua', search: '',
+  wa: null // {enabled, conversations, room, messages, draft} saat layar WhatsApp terbuka
 };
 
 function config() {
@@ -81,6 +84,7 @@ function renderLogin() {
       <div style="margin-top:auto;text-align:center">
         <button class="link" id="btnServer">Pengaturan server</button>
         <button class="link" id="btnDemo">Lihat tampilan</button>
+        <button class="link" id="btnWa">WhatsApp</button>
       </div>
     </div>
   </div>`;
@@ -89,6 +93,7 @@ function renderLogin() {
   $('#btnPhone').onclick = () => toast('Login nomor HP segera tersedia. Gunakan Google untuk masuk.');
   $('#btnServer').onclick = openServerSheet;
   $('#btnDemo').onclick = startDemo;
+  $('#btnWa').onclick = () => openWa('login');
 }
 
 async function loginGoogle() {
@@ -303,6 +308,12 @@ function pageChat() {
   $('#tabPage').innerHTML = `
     ${headHTML('Chat', '<button class="icon-btn" id="newChat">＋</button>')}
     ${searchHTML('Cari')}
+    <button class="wa-entry" id="waEntry">
+      <span class="wa-entry-ic">💬</span>
+      <span class="row-main"><span class="row-name">WhatsApp</span>
+      <span class="row-sub">Balas pesan WhatsApp dari tampilan Chatter</span></span>
+      <span class="wa-entry-arrow">›</span>
+    </button>
     ${people.length ? `<div class="stories">${people.map(p=>`
       <button class="story" data-profile="${p.id}">${avatarHTML(p)}${esc(displayName(p).split(' ')[0])}</button>`).join('')}</div>` : ''}
     <div class="chips">${[['semua','Semua'],['belum','Belum dibaca'],['grup','Grup']]
@@ -318,6 +329,7 @@ function pageChat() {
       : `<div class="empty">Belum ada percakapan.<br>Ketuk tombol ＋ atau buka tab Kontak untuk mulai mengobrol.</div>`}
     </div>`;
   bindSearch('Cari', () => renderMain(false));
+  $('#waEntry').onclick = () => openWa('app');
   $('#newChat').onclick = openNewChat;
   document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{S.filter=b.dataset.filter;renderMain(false);});
   document.querySelectorAll('[data-conv]').forEach(r=>r.onclick=e=>{
@@ -413,6 +425,11 @@ function pageSettings() {
     <div class="list-card"><div class="row"><div class="row-main">
       <div class="row-name">Ukuran keyboard</div><div class="row-sub" id="kbVal">${S.kbSize}%</div>
       <input type="range" id="kbRange" min="85" max="120" value="${S.kbSize}"></div></div></div>
+    <div class="section">WHATSAPP</div>
+    <div class="list-card">
+      <div class="row" id="waRow"><span style="font-size:22px">💬</span><div class="row-main"><div class="row-name">WhatsApp di Chatter</div>
+      <div class="row-sub">Balas pesan WhatsApp yang masuk dari tampilan Chatter</div></div><span>›</span></div>
+    </div>
     <div class="section">SERVER</div>
     <div class="list-card">
       <div class="row" id="srvRow"><div class="row-main"><div class="row-name">Pengaturan server</div>
@@ -424,6 +441,7 @@ function pageSettings() {
   document.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{S.theme=b.dataset.theme;store.set('theme',S.theme);renderMain(false);});
   document.querySelectorAll('[data-accent]').forEach(b=>b.onclick=()=>{S.accent=b.dataset.accent;store.set('accent',S.accent);renderMain(false);});
   $('#kbRange').oninput = e => { S.kbSize = +e.target.value; store.set('kbSize',S.kbSize); $('#kbVal').textContent = S.kbSize+'%'; };
+  $('#waRow').onclick = () => openWa('app');
   $('#srvRow').onclick = openServerSheet;
   $('#logout').onclick = async () => { await S.sb?.auth.signOut().catch(()=>{}); location.reload(); };
 }
@@ -937,6 +955,141 @@ function dictate(cb) {
   r.onresult = e => cb(e.results[0][0].transcript);
   r.onerror = () => toast('Dikte suara gagal.');
   r.start(); toast('Mendengarkan…');
+}
+
+/* ================= WHATSAPP DI CHATTER (jembatan notifikasi) =================
+   Membaca notifikasi WhatsApp yang masuk di HP ini dan membalas lewat aksi
+   balas cepat notifikasinya. Tanpa barcode; hanya pesan yang muncul sebagai
+   notifikasi, bukan riwayat lama atau media ukuran penuh. */
+let waListenerBound = false;
+async function openWa(from) {
+  applyTheme();
+  S.wa = { from, enabled: false, conversations: [], room: null, messages: [], draft: '', native: Capacitor.isNativePlatform() };
+  if (!waListenerBound && S.wa.native) {
+    waListenerBound = true;
+    WaBridge.addListener('waMessage', () => { if (S.wa) refreshWa(); });
+    CapApp.addListener('resume', () => { if (S.wa) refreshWa(); });
+  }
+  await refreshWa();
+}
+async function refreshWa() {
+  if (!S.wa) return;
+  if (S.wa.native) {
+    try {
+      const state = await WaBridge.getState();
+      S.wa.enabled = !!state.enabled;
+      S.wa.conversations = state.conversations || [];
+      if (S.wa.room) {
+        const fresh = S.wa.conversations.find(c => c.id === S.wa.room.id);
+        if (fresh) S.wa.room = fresh;
+        const data = await WaBridge.getMessages({ id: S.wa.room.id });
+        S.wa.messages = data.messages || [];
+        S.wa.room.canReply = !!data.canReply;
+      }
+    } catch { /* plugin belum tersedia di build lama */ }
+  }
+  if (S.wa) S.wa.room ? renderWaRoom() : renderWaList();
+}
+function closeWa() {
+  const from = S.wa?.from;
+  S.wa = null; closeKeyboard();
+  if (from === 'app' && (S.user || S.demo)) renderMain(false);
+  else renderLogin();
+}
+const waAvatar = title => `<div class="avatar" style="background:#25d366">${esc(initials(title))}</div>`;
+function renderWaList() {
+  const wa = S.wa;
+  $('#app').innerHTML = `<div class="screen">
+    <div class="head"><button class="icon-btn" id="waBack">‹</button><h1>WhatsApp</h1></div>
+    <div class="scroll">
+      ${!wa.native ? `<div class="empty">Fitur ini hanya tersedia di aplikasi Android Chatter.</div>`
+      : !wa.enabled ? `
+        <div class="wa-permit">
+          <div class="wa-permit-ic">💬</div>
+          <h2>Balas WhatsApp dari Chatter</h2>
+          <p>Izinkan Chatter membaca notifikasi WhatsApp di HP ini. Pesan yang masuk akan muncul di sini dan bisa kamu balas langsung, terkirim dari nomor WhatsApp aslimu.</p>
+          <p>Pesan hanya tersimpan di HP ini. Riwayat lama dan foto ukuran penuh tidak ikut terbawa.</p>
+          <button class="btn btn-primary" id="waPermit">Buka pengaturan akses notifikasi</button>
+          <p class="hint">Di pengaturan, aktifkan Chatter, lalu kembali ke sini.</p>
+        </div>`
+      : wa.conversations.length ? wa.conversations.map(c => `
+        <div class="row" data-wa-conv="${esc(c.id)}">
+          ${waAvatar(c.title)}
+          <div class="row-main"><div class="row-top"><span class="row-name">${esc(c.title)}</span>
+            <span class="row-time">${c.lastTime ? fmtDay(c.lastTime) : ''}</span></div>
+            <div class="row-top"><span class="row-sub">${esc(c.lastText || '')}</span>
+            ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div></div>
+        </div>`).join('')
+      : `<div class="empty">Belum ada pesan WhatsApp yang masuk.<br>Pesan baru yang muncul sebagai notifikasi akan tampil di sini.</div>`}
+    </div>
+  </div>`;
+  $('#waBack').onclick = closeWa;
+  $('#waPermit')?.addEventListener('click', async () => {
+    try { await WaBridge.openSettings(); } catch { toast('Pengaturan akses notifikasi tidak bisa dibuka.'); }
+  });
+  document.querySelectorAll('[data-wa-conv]').forEach(r => r.onclick = async () => {
+    S.wa.room = S.wa.conversations.find(c => c.id === r.dataset.waConv);
+    S.wa.draft = '';
+    try { await WaBridge.markRead({ id: S.wa.room.id }); } catch {}
+    refreshWa();
+  });
+}
+function renderWaRoom() {
+  const wa = S.wa, c = wa.room;
+  $('#app').innerHTML = `<div class="screen">
+    <div class="room-head">
+      <button class="icon-btn" id="waBack">‹</button>
+      ${waAvatar(c.title)}
+      <div class="room-title"><b>${esc(c.title)}</b><span>WhatsApp</span></div>
+    </div>
+    <div class="msgs" id="waMsgs"></div>
+    ${c.canReply ? `
+    <div class="composer">
+      <div class="pill"><div class="text ${wa.draft ? '' : 'ph'}" id="waText">${wa.draft ? esc(wa.draft) : 'Pesan'}</div></div>
+      <button class="send-btn" id="waSend">➤</button>
+    </div>` : `
+    <div class="wa-noreply">Pesan ini tidak menyediakan aksi balas, jadi belum bisa dibalas dari sini. Tunggu pesan WhatsApp baru masuk, lalu coba lagi.</div>`}
+    <div id="kbHost"></div>
+  </div>`;
+  renderWaMessages();
+  $('#waBack').onclick = () => { S.wa.room = null; closeKeyboard(); refreshWa(); };
+  if (c.canReply) {
+    const sync = () => {
+      const el = $('#waText'); if (!el) return;
+      el.className = 'text' + (wa.draft ? '' : ' ph');
+      el.innerHTML = wa.draft ? esc(wa.draft) + '<span class="caret"></span>' : 'Pesan';
+    };
+    $('#waText').onclick = () => openKeyboard({ value: wa.draft, placeholder: 'Pesan', host: $('#kbHost'),
+      onChange: v => { wa.draft = v; sync(); }, onDone: () => sendWaReply() });
+    $('#waSend').onclick = sendWaReply;
+  }
+}
+function renderWaMessages() {
+  const host = $('#waMsgs'); if (!host) return;
+  host.innerHTML = S.wa.messages.map(m => `
+    <div class="msg ${m.outgoing ? 'out' : 'in'}">
+      ${!m.outgoing && m.sender && m.sender !== S.wa.room.title ? `<span class="sender">${esc(m.sender)}</span>` : ''}
+      ${m.image ? `<img class="photo" src="${esc(Capacitor.convertFileSrc(m.image))}" alt="Foto">` : ''}
+      ${m.text ? esc(m.text) : ''}
+      <span class="meta">${fmtTime(m.time)}</span>
+    </div>`).join('')
+    || '<div class="empty">Belum ada pesan.</div>';
+  requestAnimationFrame(() => { host.scrollTop = host.scrollHeight; });
+}
+async function sendWaReply() {
+  const wa = S.wa, text = wa.draft.trim();
+  if (!text) return;
+  wa.draft = ''; S.kb?.setValue('');
+  const el = $('#waText');
+  if (el) { el.className = 'text ph'; el.textContent = 'Pesan'; }
+  try {
+    await WaBridge.reply({ id: wa.room.id, title: wa.room.title, text });
+    await refreshWa();
+  } catch (e) {
+    wa.draft = text;
+    toast(e?.message || 'Balasan gagal terkirim.');
+    refreshWa();
+  }
 }
 
 /* ================= DEMO (lihat tampilan) ================= */
