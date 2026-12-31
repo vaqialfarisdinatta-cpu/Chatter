@@ -20,7 +20,7 @@ const fmtDay = ts => { const d=new Date(ts), n=new Date();
   return d.toLocaleDateString('id-ID',{day:'numeric',month:'short'}); };
 
 const S = {
-  sb: null, user: null, profile: null, demo: false,
+  sb: null, user: null, profile: null, local: false,
   tab: 'chat', conversations: [], contacts: [], profiles: {},
   room: null, messages: [], online: new Set(), typing: {},
   theme: store.get('theme','system'), accent: store.get('accent','#0a84ff'),
@@ -80,7 +80,7 @@ function renderLogin() {
       <p class="hint">Dengan melanjutkan, kamu menyetujui ketentuan layanan dan kebijakan privasi Chatter.</p>
       <div style="margin-top:auto;text-align:center">
         <button class="link" id="btnServer">Pengaturan server</button>
-        <button class="link" id="btnDemo">Lihat tampilan</button>
+        <button class="link" id="btnChat">Buka CHAT</button>
       </div>
     </div>
   </div>`;
@@ -88,7 +88,7 @@ function renderLogin() {
   $('#btnGoogle').onclick = loginGoogle;
   $('#btnPhone').onclick = () => toast('Login nomor HP segera tersedia. Gunakan Google untuk masuk.');
   $('#btnServer').onclick = openServerSheet;
-  $('#btnDemo').onclick = startDemo;
+  $('#btnChat').onclick = startChat;
 }
 
 async function loginGoogle() {
@@ -168,7 +168,7 @@ function renderProfileSetup() {
 
 /* ================= DATA ================= */
 async function loadAll() {
-  if (S.demo) return;
+  if (S.local) return;
   const sb = S.sb;
   const { data: parts } = await sb.from('participants').select('conversation_id, role').eq('user_id', S.user.id);
   const convIds = (parts || []).map(p => p.conversation_id);
@@ -193,7 +193,7 @@ async function loadAll() {
 }
 async function loadProfiles(ids) {
   const missing = [...new Set(ids)].filter(id => id && !S.profiles[id]);
-  if (!missing.length || S.demo) return;
+  if (!missing.length || S.local) return;
   const { data } = await S.sb.from('profiles').select('*').in('id', missing);
   (data || []).forEach(p => S.profiles[p.id] = p);
 }
@@ -204,7 +204,7 @@ const convAvatar = c => c.kind === 'group'
   : S.profiles[c.members?.find(m => m.user_id !== S.user?.id)?.user_id];
 
 function subscribeRealtime() {
-  if (S.demo || !S.sb) return;
+  if (S.local || !S.sb) return;
   S.channel?.unsubscribe(); S.presence?.unsubscribe();
   S.channel = S.sb.channel('chatter-msgs')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async ({ new: m }) => {
@@ -234,7 +234,7 @@ function subscribeRealtime() {
     .subscribe(async status => { if (status === 'SUBSCRIBED') await S.presence.track({ at: Date.now() }); });
 }
 async function markRead(m) {
-  if (S.demo || m.sender_id === S.user.id) return;
+  if (S.local || m.sender_id === S.user.id) return;
   await S.sb.from('receipts').upsert(
     { message_id: m.id, user_id: S.user.id, delivered_at: new Date().toISOString(), read_at: new Date().toISOString() },
     { onConflict: 'message_id,user_id' });
@@ -299,7 +299,7 @@ function pageChat() {
     (S.filter==='semua' || (S.filter==='grup' ? c.kind==='group' : c.unread>0)) &&
     convTitle(c).toLowerCase().includes(S.search.toLowerCase()));
   const people = [...new Map(S.conversations.flatMap(c=>c.members||[])
-    .filter(m=>m.user_id!==S.user?.id).map(m=>[m.user_id, S.profiles[m.user_id]])).values()].filter(Boolean);
+    .filter(m=>m.user_id!==S.user?.id && m.user_id!=='chat').map(m=>[m.user_id, S.profiles[m.user_id]])).values()].filter(Boolean);
   $('#tabPage').innerHTML = `
     ${headHTML('Chat', '<button class="icon-btn" id="newChat">＋</button>')}
     ${searchHTML('Cari')}
@@ -376,7 +376,7 @@ function pageStatus() {
     </div>`;
   $('#myStatus').onclick = () => openKeyboard({ value:'', placeholder:'Tulis status…', action:'Posting',
     onDone: async v => { closeKeyboard(); if (!v.trim()) return;
-      if (!S.demo) await S.sb.from('statuses').insert({ user_id: S.user.id, body: v.trim() });
+      if (!S.local) await S.sb.from('statuses').insert({ user_id: S.user.id, body: v.trim() });
       toast('Status diposting.'); } });
   document.querySelectorAll('[data-profile]').forEach(b=>b.onclick=()=>openProfile(S.profiles[b.dataset.profile]));
 }
@@ -431,7 +431,7 @@ function pageSettings() {
 /* ================= ROOM ================= */
 async function startDirect(p) {
   if (!p) return;
-  if (S.demo) { const c = S.conversations.find(c=>c.kind==='direct' && c.members.some(m=>m.user_id===p.id));
+  if (S.local) { const c = S.conversations.find(c=>c.kind==='direct' && c.members.some(m=>m.user_id===p.id));
     if (c) return openRoom(c); }
   const { data, error } = await S.sb.rpc('create_direct_conversation', { other_id: p.id });
   if (error) return toast('Gagal membuka percakapan: ' + error.message);
@@ -442,7 +442,7 @@ async function openRoom(conv) {
   if (!conv) return;
   S.room = conv; S.messages = [];
   renderRoom();
-  if (S.demo) { S.messages = conv.demoMessages || []; renderMessages(); return; }
+  if (S.local) { S.messages = conv.localMessages || []; renderMessages(); return; }
   const { data } = await S.sb.from('messages').select('*')
     .eq('conversation_id', conv.id).order('created_at').limit(200);
   S.messages = data || [];
@@ -507,7 +507,7 @@ function syncComposer() {
 }
 let typingTimer;
 function sendTyping() {
-  if (S.demo || !S.presence) return;
+  if (S.local || !S.presence) return;
   S.presence.send({ type:'broadcast', event:'typing', payload:{ user:S.user.id, conv:S.room.id, on:true } });
   clearTimeout(typingTimer);
   typingTimer = setTimeout(()=>S.presence?.send({ type:'broadcast', event:'typing',
@@ -531,12 +531,12 @@ async function pushMessage(kind, body, mediaUrl = null) {
   const temp = { id:'tmp'+Date.now(), conversation_id:S.room.id, sender_id:S.user.id,
     kind, body, media_url:mediaUrl, created_at:new Date().toISOString(), pending:true };
   S.messages.push(temp); renderMessages();
-  if (S.demo) {
+  if (S.local) {
     temp.pending = false; renderMessages(false);
     setTimeout(()=>{ temp.read = true; renderMessages(false); }, 900);
     setTimeout(()=>{ const other = convAvatar(S.room);
       S.messages.push({ id:'r'+Date.now(), conversation_id:S.room.id, sender_id:other?.id||'x',
-        kind:'text', body:'Siap, aku standby di sini', created_at:new Date().toISOString() });
+        kind:'text', body:'Pesan diterima.', created_at:new Date().toISOString() });
       renderMessages(); }, 1600);
     return;
   }
@@ -568,7 +568,7 @@ function openAttach() {
   $('#attPhoto').onclick = () => {
     const input = document.createElement('input'); input.type='file'; input.accept='image/*';
     input.onchange = async () => { const f = input.files[0]; if (!f) return; closeSheet();
-      try { const url = S.demo ? URL.createObjectURL(f) : await uploadMedia(f, (f.name.split('.').pop()||'jpg'));
+      try { const url = S.local ? URL.createObjectURL(f) : await uploadMedia(f, (f.name.split('.').pop()||'jpg'));
         pushMessage('photo','',url); } catch { toast('Foto gagal diunggah.'); } };
     input.click();
   };
@@ -590,7 +590,7 @@ async function recordVoice() {
       stream.getTracks().forEach(t=>t.stop()); recorder = null;
       $('#sendBtn').textContent = '🎤';
       const blob = new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' });
-      try { const url = S.demo ? URL.createObjectURL(blob)
+      try { const url = S.local ? URL.createObjectURL(blob)
           : await uploadMedia(new File([blob],'voice.webm',{type:blob.type}), 'webm');
         pushMessage('voice','',url); } catch { toast('Pesan suara gagal diunggah.'); }
     };
@@ -727,7 +727,7 @@ function openAddContact() {
   $('#addGo').onclick = async () => {
     const username = value.trim().toLowerCase();
     if (!username) return toast('Isi username terlebih dahulu.');
-    if (S.demo) return toast('Hubungkan server untuk menambah kontak.');
+    if (S.local) return toast('Hubungkan server untuk menambah kontak.');
     const { data: p } = await S.sb.from('profiles').select('*').eq('username', username).maybeSingle();
     if (!p) return toast('Username tidak ditemukan.');
     if (p.id === S.user.id) return toast('Itu username kamu sendiri.');
@@ -779,7 +779,7 @@ function openNewGroup() {
   });
   $('#grpGo').onclick = async () => {
     if (!title.trim()) return toast('Isi nama grup terlebih dahulu.');
-    if (S.demo) return toast('Hubungkan server untuk membuat grup.');
+    if (S.local) return toast('Hubungkan server untuk membuat grup.');
     const { data, error } = await S.sb.rpc('create_group_conversation',
       { group_title:title.trim(), member_ids:[...picked] });
     if (error) return toast('Gagal membuat grup: ' + error.message);
@@ -811,7 +811,7 @@ function startCall(p, video) {
 }
 
 /* ================= KEYBOARD iPHONE IN-APP ================= */
-const DICT = 'aku kamu iya oke siap nanti malam mabar jam berapa sudah belum bisa mau pergi pulang kerja makan minum tidur bangun pagi siang sore halo hai terima kasih makasih tolong jangan ayo gas standby jaringan bagus banget setuju file kirim masuk rumah jalan motor hujan panas dingin capek senang sedih rindu sayang cinta teman keluarga ibu bapak adik kakak sekolah kantor uang beli jual harga murah mahal cepat lambat tunggu sebentar sekarang besok kemarin lusa minggu bulan tahun hari ini itu ini dia mereka kita kalian semua orang anak main game menang kalah rank bintang heroik'.split(' ');
+const DICT = 'aku kamu iya oke siap nanti malam jam berapa sudah belum bisa mau pergi pulang kerja makan minum tidur bangun pagi siang sore halo hai terima kasih makasih tolong jangan ayo gas standby jaringan bagus banget setuju file kirim masuk rumah jalan motor hujan panas dingin capek senang sedih rindu sayang cinta teman ibu bapak adik kakak sekolah kantor uang beli jual harga murah mahal cepat lambat tunggu sebentar sekarang besok kemarin lusa minggu bulan tahun hari ini itu ini dia mereka kita kalian semua orang anak main game menang kalah rank bintang heroik'.split(' ');
 const EMOJIS = '😀 😂 🥰 😍 😎 🤔 😅 🙏 👍 👎 👏 🔥 ❤️ 💯 🎉 😴 🤣 😭 😡 🥳 🤝 👀 ✨ 💪 🙌 😇 🤗 😏 😐 😑 🙄 😬 🤐 🤫 🫡 🫠 🥹 😋 🤤 😜 🤪 😝 🤑 🤠 😈 👻 💀 🎃 😺 🙀 🐶 🐱 🦁 🐸 🐵 🙈 🙉 🙊 🍔 🍕 🍜 🍚 ☕ 🍵 🍺 ⚽ 🏀 🎮 🎧 🎵 🚗 ✈️ 🏠 🌙 ⭐ 🌈 ☀️ 🌧️ ⚡ ❄️ 💧 🌊 🌴 🌸 🍀 💎 🔑 📱 💻 📷 🎁 💰 📌 ✅ ❌ ⚠️ 💬 🔔'.split(' ');
 function openKeyboard(opts) {
   closeKeyboard(true);
@@ -939,37 +939,22 @@ function dictate(cb) {
   r.start(); toast('Mendengarkan…');
 }
 
-/* ================= DEMO (lihat tampilan) ================= */
-function startDemo() {
-  S.demo = true;
+/* ================= CHAT (uji lokal) ================= */
+function startChat() {
+  S.local = true;
   S.user = { id:'me' };
   S.profile = { id:'me', display_name:'Kamu', username:'kamu' };
-  const mk = (id,name,username,online) => ({ id, display_name:name, username,
-    last_seen_at:new Date(Date.now()-36e5).toISOString(), _online:online });
-  const altair = mk('a','Altair','altair',true), sinta = mk('s','Sinta','sinta',true),
-        raka = mk('r','Raka','raka'), dimas = mk('d','Dimas','dimas');
-  [altair,sinta,raka,dimas].forEach(p=>S.profiles[p.id]=p);
-  S.online = new Set(['a','s']);
-  S.contacts = [altair,dimas,raka,sinta];
-  const now = Date.now();
-  const dm = (id,p,msgs) => ({ id, kind:'direct', updated_at:new Date(now).toISOString(),
-    members:[{user_id:'me',role:'member'},{user_id:p.id,role:'member'}],
-    last:msgs[msgs.length-1], unread:0, demoMessages:msgs });
-  const m = (sender,body,min) => ({ id:Math.random()+'', sender_id:sender, kind:'text', body,
-    created_at:new Date(now-min*6e4).toISOString() });
-  S.conversations = [
-    { id:'g1', kind:'group', title:'Mabar Squad', description:'Ruang ngobrol Mabar Squad. Tetap santai dan saling menghargai.',
-      updated_at:new Date(now).toISOString(), unread:0,
-      members:[{user_id:'me',role:'member'},{user_id:'r',role:'admin'},{user_id:'d',role:'member'},{user_id:'s',role:'member'}],
-      demoMessages:[m('r','Nanti malam mabar jam berapa?',40),m('s','Jam 8 aja, aku baru pulang kerja',38),
-        m('me','Siap, aku standby',36),m('d','Gas, jangan telat ya 🔥',35)],
-      last:m('d','Gas, jangan telat ya 🔥',35) },
-    dm('c1',altair,[m('a','Hai, Chatter-nya udah jadi nih',50),m('me','Wah serius? Coba aku tes kirim pesan ya',48),
-      m('a','Boleh dong. Coba juga foto, voice note, sama stikernya',44)]),
-    dm('c2',sinta,[m('me','File-nya udah aku kirim ya',90),m('s','Udah masuk, makasih banyak!',65)]),
-    dm('c3',raka,[m('me','Naik bintang 4, jaringan lagi bersahabat',180)]),
-    dm('c4',dimas,[m('me','Jadi, pagi aja biar nggak antre',300)])
-  ];
+  const chat = { id:'chat', display_name:'CHAT', username:'chat',
+    last_seen_at:new Date().toISOString(), _online:true };
+  S.profiles = { chat };
+  S.online = new Set(['chat']);
+  S.contacts = [];
+  const msgs = [{ id:'chat-awal', sender_id:'chat', kind:'text',
+    body:'Kirim pesan untuk menguji tampilan dan animasi Chatter.',
+    created_at:new Date().toISOString() }];
+  S.conversations = [{ id:'chat', kind:'direct', updated_at:new Date().toISOString(),
+    members:[{user_id:'me',role:'member'},{user_id:'chat',role:'member'}],
+    last:msgs[msgs.length-1], unread:0, localMessages:msgs }];
   renderMain();
 }
 
