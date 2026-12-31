@@ -59,11 +59,42 @@ function toast(msg) {
 const avatarHTML = (p, cls='') => `<div class="avatar ${cls}" style="background:${colorFor(p?.display_name||p?.username||'?')}">
   ${p?.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : esc(initials(p?.display_name||p?.username))}
   ${p?.id && S.online.has(p.id) ? '<span class="dot"></span>' : ''}</div>`;
+
+/* ===== Ikon SVG (tanpa emoji di UI) ===== */
+const ICON_PATHS = {
+  status:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  phone:'<path d="M5.2 3.8h3l1.5 4.2-2 1.6a12.6 12.6 0 0 0 5.7 5.7l1.6-2 4.2 1.5v3a2 2 0 0 1-2.1 2A16.8 16.8 0 0 1 3.2 5.9a2 2 0 0 1 2-2.1Z"/>',
+  video:'<rect x="2.8" y="6.5" width="12.4" height="11" rx="3"/><path d="m15.2 10.6 5-2.9v8.6l-5-2.9"/>',
+  users:'<circle cx="9" cy="8.2" r="3.4"/><path d="M3.2 19.4c.7-3 3-4.6 5.8-4.6s5.1 1.6 5.8 4.6"/><path d="M15.6 5.3a3.4 3.4 0 0 1 0 5.9M17.8 15c1.6.7 2.7 2.1 3.1 4.4"/>',
+  chat:'<path d="M12 4.2c4.9 0 8.8 3.3 8.8 7.4s-3.9 7.4-8.8 7.4c-1 0-2-.14-2.9-.4L4.6 20l1.2-3.4C4.2 15.2 3.2 13.5 3.2 11.6 3.2 7.5 7.1 4.2 12 4.2Z"/>',
+  settings:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="m15.8 15.8 4.4 4.4"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  chevL:'<path d="m14.5 5-7 7 7 7"/>',
+  chevR:'<path d="m9.5 5 7 7-7 7"/>',
+  chevD:'<path d="m5 9.5 7 7 7-7"/>',
+  smile:'<circle cx="12" cy="12" r="8.8"/><path d="M8.4 14.2c1 1.4 2.2 2.1 3.6 2.1s2.6-.7 3.6-2.1"/><path d="M9 9.6h.01M15 9.6h.01" stroke-width="2.6"/>',
+  mic:'<rect x="9.2" y="3" width="5.6" height="11" rx="2.8"/><path d="M5.8 11.4a6.2 6.2 0 0 0 12.4 0M12 17.6V21"/>',
+  send:'<path d="M21 3.4 10.8 13.6M21 3.4 14.6 21l-3.8-7.4L3.4 9.8 21 3.4Z"/>',
+  image:'<rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.6" cy="9.6" r="1.7"/><path d="m4.6 17.6 4.8-4.8 3.4 3.4 2.8-2.8 3.8 3.8"/>',
+  sticker:'<path d="M5 3.8h14a1.2 1.2 0 0 1 1.2 1.2v9.6L14.6 20.2H5A1.2 1.2 0 0 1 3.8 19V5A1.2 1.2 0 0 1 5 3.8Z"/><path d="M20.2 14.6h-4.4a1.2 1.2 0 0 0-1.2 1.2v4.4"/><path d="M8.6 13.4c.9 1.2 2 1.8 3.4 1.8s2.5-.6 3.4-1.8M9 9.4h.01M15 9.4h.01" stroke-width="2.4"/>',
+  pencil:'<path d="M16.9 4.1a2.1 2.1 0 0 1 3 3L8.6 18.4 4 20l1.6-4.6L16.9 4.1Z"/><path d="m14.8 6.2 3 3"/>',
+  speaker:'<path d="M4 9.6v4.8h3.4L12 18.6V5.4L7.4 9.6H4Z"/><path d="M15.4 9.4a3.8 3.8 0 0 1 0 5.2M18 6.8a7.4 7.4 0 0 1 0 10.4"/>',
+  x:'<path d="m6 6 12 12M18 6 6 18"/>',
+  check:'<path d="m4.5 12.5 5 5L19.5 6.5"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  stop:'<rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/>',
+  shift:'<path d="M12 4.5 5.8 11h3.7v8h5V11h3.7L12 4.5Z"/>',
+  del:'<path d="M9.2 5.2h9.6a1.7 1.7 0 0 1 1.7 1.7v10.2a1.7 1.7 0 0 1-1.7 1.7H9.2L3.6 12l5.6-6.8Z"/><path d="m11.8 9.6 4.8 4.8M16.6 9.6l-4.8 4.8"/>',
+  camera:'<path d="M4 8.2h2.6l1.8-2.7h7.2l1.8 2.7H20a1.4 1.4 0 0 1 1.4 1.4v8.6A1.4 1.4 0 0 1 20 19.6H4a1.4 1.4 0 0 1-1.4-1.4V9.6A1.4 1.4 0 0 1 4 8.2Z"/><circle cx="12" cy="13.6" r="3.4"/>'
+};
+const icon = (name, size = 22) => `<svg class="ic-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
+
 const displayName = p => (p && (S.nicknames[p.id] || p.display_name || p.username)) || 'Pengguna';
 const ticksHTML = m => {
-  if (m.pending) return '<span class="ticks">🕐</span>';
+  if (m.pending) return `<span class="ticks pending">${icon('clock',12)}</span>`;
   const read = m.read, col = read ? '#7dd3fc' : 'rgba(255,255,255,.85)';
-  return `<span class="ticks"><svg viewBox="0 0 18 11" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round"><path d="M1 6.5 4 9.5 9.5 1.5"/><path d="M7 6.5 10 9.5 15.5 1.5"/></svg></span>`;
+  return `<span class="ticks${read?' read':''}"><svg viewBox="0 0 18 11" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round"><path d="M1 6.5 4 9.5 9.5 1.5"/><path d="M7 6.5 10 9.5 15.5 1.5"/></svg></span>`;
 };
 
 /* ================= LOGIN ================= */
@@ -241,53 +272,82 @@ async function markRead(m) {
 }
 
 /* ================= MAIN SHELL ================= */
-const TABS = [['status','◷','Status'],['calls','📞','Panggilan'],['contacts','👥','Kontak'],['chat','💬','Chat'],['settings','⚙️','Pengaturan']];
+const TABS = [['status','status','Status'],['calls','phone','Panggilan'],['contacts','users','Kontak'],['chat','chat','Chat'],['settings','settings','Pengaturan']];
 function enterApp() { subscribeRealtime(); loadAll().then(() => renderMain()); renderMain(); }
 
 function renderMain(animate = true) {
   applyTheme();
   if (S.room) return renderRoom();
   const unread = S.conversations.reduce((a,c)=>a+(c.unread||0),0);
-  $('#app').innerHTML = `<div class="screen" ${animate?'':'style="animation:none"'}>
-    <div id="tabPage" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
-    <nav class="tabbar ${S.sheet||S.kb?'hide':''}" id="tabbar">
-      <div class="lens" id="lens"></div>
-      ${TABS.map(([id,ic,label])=>`<button class="tab ${S.tab===id?'on':''}" data-tab="${id}">
-        <span class="ic">${ic}</span>${label}${id==='chat'&&unread?`<span class="badge">${unread}</span>`:''}</button>`).join('')}
-    </nav></div>`;
-  positionLens();
-  setupTabbar();
+  const idx = TABS.findIndex(t=>t[0]===S.tab);
+  const prevIdx = S._tabIdx ?? idx;
+  const tabChanged = prevIdx !== idx;
+  S._tabIdx = idx;
+  if (!$('#tabbar') || !$('#tabPage')) {
+    $('#app').innerHTML = `<div class="screen" ${animate?'':'style="animation:none"'}>
+      <div id="tabPage" class="tab-page"></div>
+      <nav class="tabbar ${S.sheet||S.kb?'hide':''}" id="tabbar" aria-label="Navigasi utama">
+        <div class="lens" id="lens"></div>
+        ${TABS.map(([id,ic,label])=>`<button class="tab ${S.tab===id?'on':''}" data-tab="${id}" aria-label="${label}">
+          <span class="ic">${icon(ic,23)}</span><span class="tab-label">${label}</span></button>`).join('')}
+      </nav></div>`;
+    setupTabbar();
+    positionLens(idx, true);
+  }
+  // Perbarui tab aktif + badge tanpa membangun ulang bilah (lensa meluncur spring).
+  document.querySelectorAll('#tabbar .tab').forEach(b => {
+    b.classList.toggle('on', b.dataset.tab === S.tab);
+    b.querySelector('.badge')?.remove();
+    if (b.dataset.tab === 'chat' && unread)
+      b.insertAdjacentHTML('beforeend', `<span class="badge">${unread}</span>`);
+  });
+  if (!S.sheet && !S.kb) $('#tabbar')?.classList.remove('hide');
+  positionLens(idx);
   ({ chat: pageChat, contacts: pageContacts, status: pageStatus, calls: pageCalls, settings: pageSettings })[S.tab]();
+  const page = $('#tabPage');
+  if (page && (tabChanged || animate)) {
+    page.classList.remove('page-in-l','page-in-r','page-in');
+    void page.offsetWidth;
+    page.classList.add(tabChanged ? (idx > prevIdx ? 'page-in-r' : 'page-in-l') : 'page-in');
+  }
 }
-function positionLens(idx = TABS.findIndex(t=>t[0]===S.tab)) {
+function positionLens(idx = TABS.findIndex(t=>t[0]===S.tab), instant = false) {
   const bar = $('#tabbar'), lens = $('#lens'); if (!bar || !lens) return;
   const w = (bar.clientWidth - 14) / 5;
+  if (instant) lens.style.transition = 'none';
   lens.style.width = w + 'px'; lens.style.left = (7 + idx * w) + 'px';
+  if (instant) requestAnimationFrame(()=>{ lens.style.transition = ''; });
+}
+function lensFollow(clientX) {
+  const bar = $('#tabbar'), lens = $('#lens'); if (!bar || !lens) return;
+  const r = bar.getBoundingClientRect(), w = (r.width - 14) / 5;
+  const left = Math.max(7, Math.min(r.width - 7 - w, clientX - r.left - w / 2));
+  lens.style.width = w + 'px'; lens.style.left = left + 'px';
 }
 function setupTabbar() {
-  const bar = $('#tabbar'); let timer, scrubbing = false, startX = 0;
+  const bar = $('#tabbar'); let timer, scrubbing = false, scrubbedAt = 0;
   const idxAt = x => { const r = bar.getBoundingClientRect();
     return Math.max(0, Math.min(4, Math.floor((x - r.left - 7) / ((r.width - 14) / 5)))); };
   bar.addEventListener('pointerdown', e => {
-    startX = e.clientX;
     timer = setTimeout(() => { scrubbing = true; bar.classList.add('scrub');
-      bar.setPointerCapture?.(e.pointerId); positionLens(idxAt(e.clientX)); navigator.vibrate?.(8); }, 320);
+      bar.setPointerCapture?.(e.pointerId); lensFollow(e.clientX); navigator.vibrate?.(8); }, 300);
   });
-  bar.addEventListener('pointermove', e => { if (scrubbing) positionLens(idxAt(e.clientX)); });
+  bar.addEventListener('pointermove', e => { if (scrubbing) lensFollow(e.clientX); });
   const end = e => {
     clearTimeout(timer);
-    if (scrubbing) { scrubbing = false; bar.classList.remove('scrub');
+    if (scrubbing) { scrubbing = false; scrubbedAt = Date.now(); bar.classList.remove('scrub');
       S.tab = TABS[idxAt(e.clientX)][0]; renderMain(false); }
   };
   bar.addEventListener('pointerup', end);
   bar.addEventListener('pointercancel', () => { clearTimeout(timer); scrubbing=false; bar.classList.remove('scrub'); positionLens(); });
   bar.querySelectorAll('.tab').forEach(b => b.onclick = () => {
-    if (Math.abs(startX) && scrubbing) return;
+    if (scrubbing || Date.now() - scrubbedAt < 350) return;
+    if (S.tab === b.dataset.tab) return;
     S.tab = b.dataset.tab; renderMain(false);
   });
 }
 const headHTML = (title, actions='') => `<div class="head"><h1>${title}</h1>${actions}</div>`;
-const searchHTML = ph => `<div class="search" data-search>🔍 <span class="${S.search?'val':''}">${esc(S.search||ph)}</span></div>`;
+const searchHTML = ph => `<div class="search" data-search>${icon('search',17)} <span class="${S.search?'val':''}">${esc(S.search||ph)}</span></div>`;
 function bindSearch(ph, rerender) {
   $('[data-search]')?.addEventListener('click', () =>
     openKeyboard({ value: S.search, placeholder: ph, action: 'Cari',
@@ -301,7 +361,7 @@ function pageChat() {
   const people = [...new Map(S.conversations.flatMap(c=>c.members||[])
     .filter(m=>m.user_id!==S.user?.id && m.user_id!=='chat').map(m=>[m.user_id, S.profiles[m.user_id]])).values()].filter(Boolean);
   $('#tabPage').innerHTML = `
-    ${headHTML('Chat', '<button class="icon-btn" id="newChat">＋</button>')}
+    ${headHTML('Chat', `<button class="icon-btn" id="newChat" aria-label="Chat baru">${icon('plus',21)}</button>`)}
     ${searchHTML('Cari')}
     ${people.length ? `<div class="stories">${people.map(p=>`
       <button class="story" data-profile="${p.id}">${avatarHTML(p)}${esc(displayName(p).split(' ')[0])}</button>`).join('')}</div>` : ''}
@@ -315,7 +375,7 @@ function pageChat() {
           <div class="row-top"><span class="row-sub">${c.last ? esc(preview(c.last)) : 'Mulai percakapan'}</span>
           ${c.unread?`<span class="badge">${c.unread}</span>`:''}</div></div>
       </div>`).join('')
-      : `<div class="empty">Belum ada percakapan.<br>Ketuk tombol ＋ atau buka tab Kontak untuk mulai mengobrol.</div>`}
+      : `<div class="empty"><span class="empty-ic">${icon('chat',30)}</span>Belum ada percakapan.<br>Ketuk tombol tambah atau buka tab Kontak untuk mulai mengobrol.</div>`}
     </div>`;
   bindSearch('Cari', () => renderMain(false));
   $('#newChat').onclick = openNewChat;
@@ -329,14 +389,14 @@ function pageChat() {
     c.kind==='group' ? openGroupProfile(c) : openProfile(convAvatar(c)); });
 }
 const preview = m => (m.sender_id===S.user?.id?'Kamu: ':'') +
-  (m.kind==='photo'?'📷 Foto':m.kind==='voice'?'🎤 Pesan suara':m.kind==='sticker'?m.body:m.body);
+  (m.kind==='photo'?'Foto':m.kind==='voice'?'Pesan suara':m.kind==='sticker'?'Stiker':m.body);
 
 function pageContacts() {
   const list = [...S.contacts].sort((a,b)=>displayName(a).localeCompare(displayName(b)))
     .filter(p=>displayName(p).toLowerCase().includes(S.search.toLowerCase()));
   let lastLetter = '';
   $('#tabPage').innerHTML = `
-    ${headHTML('Kontak', '<button class="icon-btn" id="addContact" style="width:auto;padding:0 16px;border-radius:99px;font-size:15px;font-weight:700">＋ Tambah</button>')}
+    ${headHTML('Kontak', `<button class="icon-btn pill-btn" id="addContact">${icon('plus',17)} Tambah</button>`)}
     ${searchHTML('Cari kontak')}
     <div class="scroll">${list.length ? list.map(p=>{
       const letter = displayName(p)[0].toUpperCase();
@@ -345,10 +405,10 @@ function pageContacts() {
         <button data-profile="${p.id}" style="padding:0">${avatarHTML(p)}</button>
         <div class="row-main"><div class="row-name">${esc(displayName(p))}</div>
         <div class="row-sub">@${esc(p.username||'')} · ${S.online.has(p.id)?'online':'terakhir dilihat '+(p.last_seen_at?fmtDay(p.last_seen_at):'')}</div></div>
-        <button class="icon-btn" data-call="${p.id}">📞</button>
-        <button class="icon-btn" data-video="${p.id}">📹</button></div>`;
+        <button class="icon-btn" data-call="${p.id}" aria-label="Panggilan suara">${icon('phone',20)}</button>
+        <button class="icon-btn" data-video="${p.id}" aria-label="Panggilan video">${icon('video',21)}</button></div>`;
     }).join('') + `<p class="hint" style="margin-top:18px">${list.length} kontak</p>`
-    : `<div class="empty">Belum ada kontak.<br>Tambahkan lewat username temanmu.</div>`}
+    : `<div class="empty"><span class="empty-ic">${icon('users',30)}</span>Belum ada kontak.<br>Tambahkan lewat username temanmu.</div>`}
     </div>`;
   bindSearch('Cari kontak', () => renderMain(false));
   $('#addContact').onclick = openAddContact;
@@ -366,13 +426,13 @@ function pageStatus() {
       <div class="row"><button style="padding:0" id="myStatus">${avatarHTML(S.profile)}</button>
         <div class="row-main"><div class="row-name">Status saya</div>
         <div class="row-sub">Ketuk untuk menambahkan pembaruan status</div></div>
-        <span style="color:var(--accent);font-size:22px">＋</span></div>
+        <span class="plus-ic">${icon('plus',22)}</span></div>
       <div class="section">PEMBARUAN TERKINI</div>
       ${S.contacts.filter(p=>S.online.has(p.id)).map(p=>`
         <div class="row"><button data-profile="${p.id}" style="padding:0">${avatarHTML(p)}</button>
         <div class="row-main"><div class="row-name">${esc(displayName(p))}</div>
         <div class="row-sub">online sekarang</div></div></div>`).join('')
-        || '<div class="empty">Belum ada pembaruan status.</div>'}
+        || `<div class="empty"><span class="empty-ic">${icon('status',30)}</span>Belum ada pembaruan status.</div>`}
     </div>`;
   $('#myStatus').onclick = () => openKeyboard({ value:'', placeholder:'Tulis status…', action:'Posting',
     onDone: async v => { closeKeyboard(); if (!v.trim()) return;
@@ -388,9 +448,9 @@ function pageCalls() {
       <div class="row"><button data-profile="${p.id}" style="padding:0">${avatarHTML(p)}</button>
       <div class="row-main"><div class="row-name">${esc(displayName(p))}</div>
       <div class="row-sub">@${esc(p.username||'')}</div></div>
-      <button class="icon-btn" data-call="${p.id}">📞</button>
-      <button class="icon-btn" data-video="${p.id}">📹</button></div>`).join('')
-      : '<div class="empty">Tambahkan kontak untuk memulai panggilan.</div>'}
+      <button class="icon-btn" data-call="${p.id}" aria-label="Panggilan suara">${icon('phone',20)}</button>
+      <button class="icon-btn" data-video="${p.id}" aria-label="Panggilan video">${icon('video',21)}</button></div>`).join('')
+      : `<div class="empty"><span class="empty-ic">${icon('phone',30)}</span>Tambahkan kontak untuk memulai panggilan.</div>`}
     </div>`;
   document.querySelectorAll('[data-profile]').forEach(b=>b.onclick=()=>openProfile(S.profiles[b.dataset.profile]));
   document.querySelectorAll('[data-call]').forEach(b=>b.onclick=()=>startCall(S.profiles[b.dataset.call], false));
@@ -416,7 +476,7 @@ function pageSettings() {
     <div class="section">SERVER</div>
     <div class="list-card">
       <div class="row" id="srvRow"><div class="row-main"><div class="row-name">Pengaturan server</div>
-      <div class="row-sub">${config() ? esc(config().url) : 'Belum terhubung'}</div></div><span>›</span></div>
+      <div class="row-sub">${config() ? esc(config().url) : 'Belum terhubung'}</div></div><span class="chev">${icon('chevR',18)}</span></div>
     </div>
     <div style="height:14px"></div>
     <button class="btn btn-soft" id="logout" style="color:#ff3b30">Keluar</button>
@@ -468,25 +528,27 @@ function updateRoomPresence() { const el = $('#roomSub'); if (el) el.textContent
 let draft = '';
 function renderRoom() {
   const c = S.room;
-  $('#app').innerHTML = `<div class="screen">
+  $('#app').innerHTML = `<div class="screen room-in">
     <div class="room-head">
-      <button class="icon-btn" id="back">‹</button>
+      <button class="icon-btn" id="back" aria-label="Kembali">${icon('chevL',22)}</button>
       <button id="roomAvatar" style="padding:0">${avatarHTML(convAvatar(c))}</button>
       <button class="room-title" id="roomTitle"><b>${esc(convTitle(c))}</b><span id="roomSub">${esc(roomSubtitle())}</span></button>
-      <button class="icon-btn" id="roomCall">📞</button>
-      <button class="icon-btn" id="roomVideo">📹</button>
+      <button class="icon-btn" id="roomCall" aria-label="Panggilan suara">${icon('phone',20)}</button>
+      <button class="icon-btn" id="roomVideo" aria-label="Panggilan video">${icon('video',21)}</button>
     </div>
     <div class="msgs" id="msgs"></div>
     <div class="composer">
-      <button class="icon-btn" id="attach" style="width:42px;height:42px">＋</button>
+      <button class="icon-btn attach-btn" id="attach" aria-label="Lampiran">${icon('plus',22)}</button>
       <div class="pill"><div class="text ${draft?'':'ph'}" id="composerText">${draft?esc(draft):'Pesan'}</div>
-        <button class="icon-btn" id="emojiBtn" style="box-shadow:none;background:none">😊</button></div>
-      <button class="send-btn" id="sendBtn">${draft?'➤':'🎤'}</button>
+        <button class="icon-btn ghost-btn" id="emojiBtn" aria-label="Emoji">${icon('smile',24)}</button></div>
+      <button class="send-btn" id="sendBtn" aria-label="Kirim">${icon(draft?'send':'mic',21)}</button>
     </div>
     <div id="kbHost"></div>
   </div>`;
   renderMessages();
-  $('#back').onclick = () => { S.room = null; draft=''; closeKeyboard(); loadAll().then(()=>renderMain(false)); renderMain(false); };
+  $('#back').onclick = () => { draft=''; closeKeyboard(true);
+    const scr = $('#app .screen'); scr?.classList.add('room-out');
+    setTimeout(()=>{ S.room = null; loadAll().then(()=>renderMain(false)); renderMain(false); }, 260); };
   const openProf = () => c.kind==='group' ? openGroupProfile(c) : openProfile(convAvatar(c));
   $('#roomAvatar').onclick = openProf; $('#roomTitle').onclick = openProf;
   $('#roomCall').onclick = () => startCall(convAvatar(c), false);
@@ -503,7 +565,10 @@ function syncComposer() {
   const el = $('#composerText'); if (!el) return;
   el.className = 'text' + (draft ? '' : ' ph');
   el.innerHTML = draft ? esc(draft) + '<span class="caret"></span>' : 'Pesan';
-  $('#sendBtn').textContent = draft.trim() ? '➤' : '🎤';
+  const sb2 = $('#sendBtn');
+  if (sb2) { const want = draft.trim() ? 'send' : 'mic';
+    if (sb2.dataset.ic !== want) { sb2.dataset.ic = want; sb2.innerHTML = icon(want,21);
+      sb2.classList.remove('pop'); void sb2.offsetWidth; sb2.classList.add('pop'); } }
 }
 let typingTimer;
 function sendTyping() {
@@ -516,8 +581,8 @@ function sendTyping() {
 function renderMessages(scroll = true) {
   const host = $('#msgs'); if (!host) return;
   const group = S.room?.kind === 'group';
-  host.innerHTML = S.messages.map(m=>`
-    <div class="msg ${m.sender_id===S.user?.id?'out':'in'}">
+  host.innerHTML = S.messages.map((m,i)=>`
+    <div class="msg ${m.sender_id===S.user?.id?'out':'in'}${scroll && i===S.messages.length-1?' new':''}">
       ${group && m.sender_id!==S.user?.id ? `<span class="sender">${esc(displayName(S.profiles[m.sender_id]))}</span>` : ''}
       ${m.kind==='photo' && m.media_url ? `<img class="photo" src="${esc(m.media_url)}" alt="Foto">` : ''}
       ${m.kind==='voice' && m.media_url ? `<audio controls src="${esc(m.media_url)}"></audio>` : ''}
@@ -530,13 +595,14 @@ function renderMessages(scroll = true) {
 async function pushMessage(kind, body, mediaUrl = null) {
   const temp = { id:'tmp'+Date.now(), conversation_id:S.room.id, sender_id:S.user.id,
     kind, body, media_url:mediaUrl, created_at:new Date().toISOString(), pending:true };
-  S.messages.push(temp); renderMessages();
+  S.messages.push(temp); if (S.room) { S.room.last = temp; S.room.updated_at = temp.created_at; } renderMessages();
   if (S.local) {
     temp.pending = false; renderMessages(false);
     setTimeout(()=>{ temp.read = true; renderMessages(false); }, 900);
     setTimeout(()=>{ const other = convAvatar(S.room);
-      S.messages.push({ id:'r'+Date.now(), conversation_id:S.room.id, sender_id:other?.id||'x',
-        kind:'text', body:'Pesan diterima.', created_at:new Date().toISOString() });
+      const reply = { id:'r'+Date.now(), conversation_id:S.room.id, sender_id:other?.id||'x',
+        kind:'text', body:'Pesan diterima.', created_at:new Date().toISOString() };
+      S.messages.push(reply); S.room.last = reply; S.room.updated_at = reply.created_at;
       renderMessages(); }, 1600);
     return;
   }
@@ -561,8 +627,8 @@ async function uploadMedia(file, ext) {
 function openAttach() {
   openSheet(`<h2>Lampiran</h2>
     <div class="list-card">
-      <div class="row" id="attPhoto"><span style="font-size:22px">🖼️</span><div class="row-main"><div class="row-name">Foto</div></div></div>
-      <div class="row" id="attSticker"><span style="font-size:22px">😀</span><div class="row-main"><div class="row-name">Stiker</div></div></div>
+      <div class="row" id="attPhoto"><span class="row-ic">${icon('image',23)}</span><div class="row-main"><div class="row-name">Foto</div></div></div>
+      <div class="row" id="attSticker"><span class="row-ic">${icon('sticker',23)}</span><div class="row-main"><div class="row-name">Stiker</div></div></div>
     </div>
     <button class="btn btn-soft" data-close>Batal</button>`);
   $('#attPhoto').onclick = () => {
@@ -588,13 +654,13 @@ async function recordVoice() {
     recorder.ondataavailable = e => chunks.push(e.data);
     recorder.onstop = async () => {
       stream.getTracks().forEach(t=>t.stop()); recorder = null;
-      $('#sendBtn').textContent = '🎤';
+      const sb3=$('#sendBtn'); if(sb3){sb3.dataset.ic='mic';sb3.innerHTML=icon('mic',21);}
       const blob = new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' });
       try { const url = S.local ? URL.createObjectURL(blob)
           : await uploadMedia(new File([blob],'voice.webm',{type:blob.type}), 'webm');
         pushMessage('voice','',url); } catch { toast('Pesan suara gagal diunggah.'); }
     };
-    recorder.start(); $('#sendBtn').textContent = '⏹';
+    recorder.start(); const sb4=$('#sendBtn'); if(sb4){sb4.dataset.ic='stop';sb4.innerHTML=icon('stop',19);}
     toast('Merekam… ketuk lagi untuk mengirim.');
   } catch { toast('Izin mikrofon diperlukan untuk pesan suara.'); }
 }
@@ -643,7 +709,7 @@ function openViewer(p) {
   const v = document.createElement('div'); v.className = 'viewer';
   v.innerHTML = `<span class="vname">${esc(displayName(p))}</span>
     ${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : avatarHTML(p)}
-    <button class="close">✕</button>`;
+    <button class="close" aria-label="Tutup">${icon('x',20)}</button>`;
   $('#app').appendChild(v);
   v.querySelector('.close').onclick = () => v.remove();
   let y0 = null;
@@ -660,10 +726,10 @@ function openProfile(p) {
       <p>${S.online.has(p.id) ? 'online' : 'terakhir dilihat ' + (p.last_seen_at?fmtDay(p.last_seen_at):'')}</p>
     </div>
     <div class="actions">
-      <button class="action" id="pfChat"><span class="ic">💬</span>Pesan</button>
-      <button class="action" id="pfCall"><span class="ic">📞</span>Suara</button>
-      <button class="action" id="pfVideo"><span class="ic">📹</span>Video</button>
-      <button class="action" id="pfNick"><span class="ic">✏️</span>Nama panggilan</button>
+      <button class="action" id="pfChat"><span class="ic">${icon('chat',23)}</span>Pesan</button>
+      <button class="action" id="pfCall"><span class="ic">${icon('phone',22)}</span>Suara</button>
+      <button class="action" id="pfVideo"><span class="ic">${icon('video',23)}</span>Video</button>
+      <button class="action" id="pfNick"><span class="ic">${icon('pencil',22)}</span>Nama panggilan</button>
     </div>
     ${p.about ? `<div class="list-card"><div class="row"><div class="row-main">
       <div class="row-sub">Tentang</div><div>${esc(p.about)}</div></div></div></div>` : ''}
@@ -693,9 +759,9 @@ function openGroupProfile(c) {
       ${c.description?`<p>${esc(c.description)}</p>`:''}
     </div>
     <div class="actions" style="grid-template-columns:repeat(3,1fr)">
-      <button class="action" id="gChat"><span class="ic">💬</span>Pesan</button>
-      <button class="action" id="gCall"><span class="ic">📞</span>Suara</button>
-      <button class="action" id="gVideo"><span class="ic">📹</span>Video</button>
+      <button class="action" id="gChat"><span class="ic">${icon('chat',23)}</span>Pesan</button>
+      <button class="action" id="gCall"><span class="ic">${icon('phone',22)}</span>Suara</button>
+      <button class="action" id="gVideo"><span class="ic">${icon('video',23)}</span>Video</button>
     </div>
     <div class="section" style="padding-left:2px">ANGGOTA</div>
     <div class="list-card">${members.map(m=>`
@@ -740,9 +806,9 @@ function openAddContact() {
 function openNewChat() {
   openSheet(`<h2>Chat baru</h2>
     <div class="list-card">
-      <div class="row" id="ncGroup"><span style="font-size:22px">👥</span>
+      <div class="row" id="ncGroup"><span class="row-ic">${icon('users',23)}</span>
         <div class="row-main"><div class="row-name">Grup baru</div></div></div>
-      <div class="row" id="ncContact"><span style="font-size:22px">➕</span>
+      <div class="row" id="ncContact"><span class="row-ic">${icon('plus',23)}</span>
         <div class="row-main"><div class="row-name">Tambah kontak</div></div></div>
     </div>
     <div class="section" style="padding-left:2px">KONTAK</div>
@@ -775,7 +841,7 @@ function openNewGroup() {
   document.querySelectorAll('[data-pick]').forEach(r=>r.onclick=()=>{
     const id = r.dataset.pick;
     picked.has(id) ? picked.delete(id) : picked.add(id);
-    r.querySelector('[data-check]').textContent = picked.has(id) ? '✓' : '';
+    r.querySelector('[data-check]').innerHTML = picked.has(id) ? icon('check',19) : '';
   });
   $('#grpGo').onclick = async () => {
     if (!title.trim()) return toast('Isi nama grup terlebih dahulu.');
@@ -794,9 +860,9 @@ function startCall(p, video) {
     ${avatarHTML(p)}<h2 style="margin:0;font-size:28px">${esc(displayName(p))}</h2>
     <p id="callState" style="opacity:.85">Menghubungkan…</p>
     <div class="call-btns">
-      <button class="call-btn" id="callMute">🎤</button>
-      <button class="call-btn end" id="callEnd">📞</button>
-      <button class="call-btn" id="callCam">${video?'📹':'🔊'}</button>
+      <button class="call-btn" id="callMute" aria-label="Bisukan">${icon('mic',27)}</button>
+      <button class="call-btn end" id="callEnd" aria-label="Akhiri panggilan">${icon('phone',27)}</button>
+      <button class="call-btn" id="callCam" aria-label="Kamera atau speaker">${icon(video?'video':'speaker',27)}</button>
     </div>`;
   $('#app').appendChild(el);
   let sec = 0;
@@ -836,7 +902,7 @@ function openKeyboard(opts) {
     let rows = '';
     if (mode === 'emoji') {
       rows = `<div class="emoji-grid">${EMOJIS.map(e=>`<button data-emoji="${e}">${e}</button>`).join('')}</div>
-        <div class="kb-row">${key('ABC','abc','wide')}${key('␣',' ','space')}${key('⌫','back','wide')}${key(opts.action||'Kirim','done','wide')}</div>`;
+        <div class="kb-row">${key('ABC','abc','wide')}${key('␣',' ','space')}${key(icon('del',21),'back','wide')}${key(opts.action||'Kirim','done','wide')}</div>`;
     } else {
       const layout = mode === 'abc'
         ? ['qwertyuiop','asdfghjkl','zxcvbnm']
@@ -844,14 +910,14 @@ function openKeyboard(opts) {
       rows = layout.map((row,i)=>{
         const keys = [...row].map(ch => key(shift||caps ? ch.toUpperCase() : ch, ch)).join('');
         if (i < 2) return `<div class="kb-row">${keys}</div>`;
-        const left = mode==='abc' ? key(caps?'⇪':'⇧','shift','wide') : key(mode==='123'?'#+=':'123','sym','wide');
-        return `<div class="kb-row">${left}${keys}${key('⌫','back','wide')}</div>`;
+        const left = mode==='abc' ? key(icon('shift',20),'shift','wide'+(caps?' caps':'')) : key(mode==='123'?'#+=':'123','sym','wide');
+        return `<div class="kb-row">${left}${keys}${key(icon('del',21),'back','wide')}</div>`;
       }).join('')
-      + `<div class="kb-row">${key(mode==='abc'?'123':'ABC','mode','wide')}${key('😊','emoji','wide')}
-         ${key('spasi',' ','space')}${key('🎤','dictate','wide')}${key(opts.action||'Kirim','done','wide')}</div>`;
+      + `<div class="kb-row">${key(mode==='abc'?'123':'ABC','mode','wide')}${key(icon('smile',22),'emoji','wide')}
+         ${key('spasi',' ','space')}${key(icon('mic',20),'dictate','wide')}${key(opts.action||'Kirim','done','wide')}</div>`;
     }
     kb.innerHTML = `<div class="kb-suggest">${suggestions().map(s=>`<button data-sug="${esc(s)}">${esc(s)}</button>`).join('')}
-      <button data-k="close" style="flex:0 0 44px">⌄</button></div>${rows}`;
+      <button data-k="close" class="kb-close" aria-label="Tutup keyboard">${icon('chevD',20)}</button></div>${rows}`;
     kb.querySelectorAll('[data-sug]').forEach(b=>b.onclick=()=>{
       value = value.replace(/\S*$/, b.dataset.sug) + ' '; emit(); render(); });
     kb.querySelectorAll('[data-emoji]').forEach(b=>b.onclick=()=>{ value += b.dataset.emoji; emit(); });
@@ -925,9 +991,10 @@ function openKeyboard(opts) {
 }
 function closeKeyboard(instant = false) {
   if (!S.kb) return;
-  S.kb.kb.remove();
-  if (S.kb.host.id !== 'kbHost') S.kb.host.remove();
-  S.kb = null;
+  const { host, kb } = S.kb; S.kb = null;
+  const done = () => { kb.remove(); if (host.id !== 'kbHost') host.remove(); };
+  if (instant) done();
+  else { kb.classList.add('kb-out'); setTimeout(done, 300); }
   if (!S.sheet) $('#tabbar')?.classList.remove('hide');
 }
 function dictate(cb) {
