@@ -46,6 +46,19 @@ if "WaNotificationListener" not in xml:
     xml = xml[:idx] + service + xml[idx:]
     print("layanan pendengar notifikasi WhatsApp ditambahkan")
 
+# 2b) Izin membaca foto & video WhatsApp dari penyimpanan (galeri media).
+if "READ_MEDIA_IMAGES" not in xml:
+    perms = """
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+"""
+    idx = xml.find("<application")
+    if idx == -1:
+        sys.exit("AndroidManifest tidak dikenali")
+    xml = xml[:idx] + perms.strip() + "\n    " + xml[idx:]
+    print("izin foto/video ditambahkan")
+
 manifest.write_text(xml)
 
 # 3) Salin kode native jembatan WhatsApp.

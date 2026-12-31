@@ -964,7 +964,9 @@ function dictate(cb) {
 let waListenerBound = false;
 async function openWa(from) {
   applyTheme();
-  S.wa = { from, enabled: false, conversations: [], room: null, messages: [], draft: '', native: Capacitor.isNativePlatform() };
+  S.wa = { from, enabled: false, conversations: [], room: null, messages: [], draft: '',
+    native: Capacitor.isNativePlatform(), view: 'chats',
+    media: { granted: false, items: [], thumbs: {} } };
   if (!waListenerBound && S.wa.native) {
     waListenerBound = true;
     WaBridge.addListener('waMessage', () => { if (S.wa) refreshWa(); });
@@ -986,6 +988,11 @@ async function refreshWa() {
         S.wa.messages = data.messages || [];
         S.wa.room.canReply = !!data.canReply;
       }
+      if (S.wa.view === 'media' || S.wa.room) {
+        const media = await WaBridge.listMedia();
+        S.wa.media.granted = !!media.granted;
+        S.wa.media.items = media.items || [];
+      }
     } catch { /* plugin belum tersedia di build lama */ }
   }
   if (S.wa) S.wa.room ? renderWaRoom() : renderWaList();
@@ -999,8 +1006,13 @@ function closeWa() {
 const waAvatar = title => `<div class="avatar" style="background:#25d366">${esc(initials(title))}</div>`;
 function renderWaList() {
   const wa = S.wa;
+  if (wa.view === 'media') return renderWaMedia();
   $('#app').innerHTML = `<div class="screen">
     <div class="head"><button class="icon-btn" id="waBack">‹</button><h1>WhatsApp</h1></div>
+    <div class="seg" style="margin:0 16px 12px">
+      <button class="on" data-wa-view="chats">Pesan</button>
+      <button data-wa-view="media">Media</button>
+    </div>
     <div class="scroll">
       ${!wa.native ? `<div class="empty">Fitur ini hanya tersedia di aplikasi Android Chatter.</div>`
       : !wa.enabled ? `
@@ -1024,6 +1036,9 @@ function renderWaList() {
     </div>
   </div>`;
   $('#waBack').onclick = closeWa;
+  document.querySelectorAll('[data-wa-view]').forEach(b => b.onclick = () => {
+    S.wa.view = b.dataset.waView; refreshWa();
+  });
   $('#waPermit')?.addEventListener('click', async () => {
     try { await WaBridge.openSettings(); } catch { toast('Pengaturan akses notifikasi tidak bisa dibuka.'); }
   });
@@ -1033,6 +1048,81 @@ function renderWaList() {
     try { await WaBridge.markRead({ id: S.wa.room.id }); } catch {}
     refreshWa();
   });
+}
+async function waThumb(item, size = 256) {
+  const key = item.id + '_' + size;
+  if (S.wa.media.thumbs[key]) return S.wa.media.thumbs[key];
+  try {
+    const { data } = await WaBridge.getMediaThumb({ uri: item.uri, size });
+    S.wa.media.thumbs[key] = data;
+    return data;
+  } catch { return ''; }
+}
+function renderWaMedia() {
+  const wa = S.wa, media = wa.media;
+  $('#app').innerHTML = `<div class="screen">
+    <div class="head"><button class="icon-btn" id="waBack">‹</button><h1>WhatsApp</h1></div>
+    <div class="seg" style="margin:0 16px 12px">
+      <button data-wa-view="chats">Pesan</button>
+      <button class="on" data-wa-view="media">Media</button>
+    </div>
+    <div class="scroll">
+      ${!wa.native ? `<div class="empty">Fitur ini hanya tersedia di aplikasi Android Chatter.</div>`
+      : !media.granted ? `
+        <div class="wa-permit">
+          <div class="wa-permit-ic">🖼️</div>
+          <h2>Foto & video WhatsApp</h2>
+          <p>Izinkan Chatter membaca foto dan video yang tersimpan di HP ini agar media WhatsApp terbaru bisa ditampilkan di sini. Media hanya dibaca di HP ini, tidak dikirim ke server mana pun.</p>
+          <p>Tanpa izin ini, pesan teks tetap bisa dibaca dan dibalas seperti biasa.</p>
+          <button class="btn btn-primary" id="waMediaPermit">Izinkan foto & video</button>
+        </div>`
+      : media.items.length ? `
+        <div class="wa-grid">${media.items.map(it => `
+          <button class="wa-cell" data-wa-media="${esc(it.id)}">
+            <span class="wa-cell-ph">${it.type === 'video' ? '▶' : '🖼️'}</span>
+            ${it.type === 'video' ? '<span class="wa-cell-badge">▶ Video</span>' : ''}
+          </button>`).join('')}
+        </div>
+        <p class="hint" style="padding:14px 24px">Menampilkan foto & video WhatsApp yang tersimpan di HP ini. Media yang belum terunduh di WhatsApp atau disembunyikan dari galeri mungkin tidak muncul.</p>`
+      : `<div class="empty">Belum ada foto atau video WhatsApp yang tersimpan di HP ini.<br>Media yang belum terunduh di WhatsApp atau disembunyikan dari galeri mungkin tidak muncul.</div>`}
+    </div>
+  </div>`;
+  $('#waBack').onclick = closeWa;
+  document.querySelectorAll('[data-wa-view]').forEach(b => b.onclick = () => {
+    S.wa.view = b.dataset.waView; refreshWa();
+  });
+  $('#waMediaPermit')?.addEventListener('click', async () => {
+    try {
+      const { granted } = await WaBridge.requestMediaPermission();
+      if (!granted) toast('Izin foto & video belum diberikan.');
+    } catch { toast('Izin foto & video tidak bisa diminta.'); }
+    refreshWa();
+  });
+  // Muat thumbnail bertahap agar tetap ringan.
+  media.items.slice(0, 45).forEach(async it => {
+    const data = await waThumb(it);
+    const cell = document.querySelector(`[data-wa-media="${CSS.escape(it.id)}"]`);
+    if (cell && data) cell.insertAdjacentHTML('afterbegin', `<img src="${data}" alt="">`);
+  });
+  document.querySelectorAll('[data-wa-media]').forEach(cell => cell.onclick = () =>
+    openWaMediaViewer(media.items.find(it => it.id === cell.dataset.waMedia)));
+}
+async function openWaMediaViewer(item) {
+  if (!item) return;
+  const v = document.createElement('div'); v.className = 'viewer';
+  v.innerHTML = `<span class="vname">${esc(fmtDay(item.time))}</span>
+    ${item.type === 'video' && item.path
+      ? `<video controls autoplay playsinline style="max-width:100%;max-height:100%" src="${esc(Capacitor.convertFileSrc(item.path))}"></video>`
+      : '<p style="color:#fff">Memuat…</p>'}
+    <button class="close">✕</button>`;
+  $('#app').appendChild(v);
+  v.querySelector('.close').onclick = () => v.remove();
+  if (item.type !== 'video' || !item.path) {
+    const data = await waThumb(item, 1024);
+    const p = v.querySelector('p');
+    if (p && data) p.outerHTML = `<img src="${data}" alt="Foto">`;
+    else if (p) p.textContent = 'Pratinjau tidak tersedia.';
+  }
 }
 function renderWaRoom() {
   const wa = S.wa, c = wa.room;
@@ -1066,14 +1156,34 @@ function renderWaRoom() {
 }
 function renderWaMessages() {
   const host = $('#waMsgs'); if (!host) return;
-  host.innerHTML = S.wa.messages.map(m => `
+  // Kaitkan bubble foto/video ke media tersimpan berdasarkan kedekatan waktu.
+  // Ini perkiraan tampilan saja, bukan kepastian pengirimnya.
+  const matchFor = m => {
+    if (m.image || m.outgoing || !S.wa.media.granted) return null;
+    const isPhoto = /foto|📷/i.test(m.text || ''), isVideo = /video|🎥/i.test(m.text || '');
+    if (!isPhoto && !isVideo) return null;
+    return S.wa.media.items.find(it => it.type === (isVideo ? 'video' : 'image')
+      && Math.abs(it.time - m.time) < 3 * 60 * 1000) || null;
+  };
+  host.innerHTML = S.wa.messages.map(m => {
+    const match = matchFor(m);
+    return `
     <div class="msg ${m.outgoing ? 'out' : 'in'}">
       ${!m.outgoing && m.sender && m.sender !== S.wa.room.title ? `<span class="sender">${esc(m.sender)}</span>` : ''}
       ${m.image ? `<img class="photo" src="${esc(Capacitor.convertFileSrc(m.image))}" alt="Foto">` : ''}
+      ${match ? `<img class="photo" data-wa-match="${esc(match.id)}" alt="${match.type === 'video' ? 'Video' : 'Foto'}">` : ''}
       ${m.text ? esc(m.text) : ''}
       <span class="meta">${fmtTime(m.time)}</span>
-    </div>`).join('')
+    </div>`;
+  }).join('')
     || '<div class="empty">Belum ada pesan.</div>';
+  host.querySelectorAll('[data-wa-match]').forEach(async img => {
+    const item = S.wa.media.items.find(it => it.id === img.dataset.waMatch);
+    if (!item) return;
+    const data = await waThumb(item, 512);
+    if (data) { img.src = data; img.onclick = () => openWaMediaViewer(item); }
+    else img.remove();
+  });
   requestAnimationFrame(() => { host.scrollTop = host.scrollHeight; });
 }
 async function sendWaReply() {
